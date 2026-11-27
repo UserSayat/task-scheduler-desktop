@@ -10,6 +10,7 @@ import org.example.taskschedulerdesktop.project.ProjectSyncAdapter;
 import org.example.taskschedulerdesktop.project.ProjectView;
 import org.example.taskschedulerdesktop.session.Session;
 import org.example.taskschedulerdesktop.shared.api.ApiException;
+import org.example.taskschedulerdesktop.shared.api.OfflineException;
 import org.example.taskschedulerdesktop.shared.database.UnitOfWork;
 import org.example.taskschedulerdesktop.sync.adapter.SyncEntityAdapter;
 import org.example.taskschedulerdesktop.sync.local.ChangeTracker;
@@ -34,6 +35,7 @@ import org.example.taskschedulerdesktop.tag.TagSyncAdapter;
 import org.example.taskschedulerdesktop.task.H2TaskRepository;
 import org.example.taskschedulerdesktop.task.NewTask;
 import org.example.taskschedulerdesktop.task.TaskEdit;
+import org.example.taskschedulerdesktop.task.TaskDiscussion;
 import org.example.taskschedulerdesktop.task.TaskPriority;
 import org.example.taskschedulerdesktop.task.TaskServiceImpl;
 import org.example.taskschedulerdesktop.task.TaskSyncAdapter;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
+import java.io.IOException;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -356,7 +359,123 @@ class SyncServiceTest {
         assertEquals("FORBIDDEN", text("SELECT error_code FROM sync_errors WHERE entity_id = '" + unsent.id() + "'"));
     }
 
+    @Test
+    void commentsKeepTheirIdAcrossRestartAndRetryAndDisappearOnRevoke() throws SQLException {
+        TaskView task = createTask("Обсуждение задачи");
+        List<UUID> attempts = new ArrayList<>();
+        TaskDiscussion.Server api = new TaskDiscussion.Server() {
+            @Override
+            public TaskDiscussion.Comment publish(UUID taskId, UUID id, String text) {
+                attempts.add(id);
+                if (attempts.size() == 1) {
+                    throw new OfflineException("Ответ потерян", new IOException());
+                }
+                return new TaskDiscussion.Comment(id, session.getCurrentUserId(), "Автор", text, T0);
+            }
+
+            @Override
+            public List<TaskDiscussion.Comment> list(UUID taskId) {
+                return List.of();
+            }
+        };
+        TaskDiscussion discussion = new TaskDiscussion(api, uow, session, () -> {});
+        assertFalse(discussion.read(task.id()).available());
+        assertThrows(IllegalStateException.class, () -> discussion.enqueue(task.id(), "Рано"));
+        sync.synchronize();
+        discussion.enqueue(task.id(), "Пояснение");
+        assertThrows(OfflineException.class, discussion::run);
+
+        TaskDiscussion reopened = new TaskDiscussion(api, uow, session, () -> {});
+        TaskDiscussion.Entry pending = reopened.read(task.id()).entries().getFirst();
+        assertEquals(TaskDiscussion.State.PENDING, pending.state());
+        reopened.run();
+        reopened.run();
+        assertEquals(List.of(pending.comment().id(), pending.comment().id()), attempts);
+        assertEquals(List.of(TaskDiscussion.State.PUBLISHED),
+                reopened.read(task.id()).entries().stream().map(TaskDiscussion.Entry::state).toList());
+
+        reopened.enqueue(task.id(), "Ожидает отправки");
+        applyFromServer(new SyncedEntity(EntityType.PROJECT, task.projectId(), Operation.REVOKE, null, T0, List.of()));
+        reopened.run();
+        assertFalse(reopened.read(task.id()).available());
+        assertEquals(2, attempts.size());
+        assertEquals(0, count("SELECT COUNT(*) FROM task_comments"));
+    }
+
     // ===== Вспомогательное =====
+
+    @Test
+    void offlineDeadlineEditAndTwoCommentsSurviveReopeningAndSyncIndependently() {
+        TaskView task = createTask("Согласовать макет");
+        assertEquals(SyncStatus.State.SYNCED, sync.synchronize().state());
+        java.time.LocalDate deadline = java.time.LocalDate.of(2026, 12, 4);
+        taskService.update(new TaskEdit(task.id(), task.title(), task.description(), task.status(),
+                task.priority(), deadline, task.responsibleId(), task.tagNames()));
+
+        CommentServer comments = new CommentServer();
+        TaskDiscussion discussion = new TaskDiscussion(comments, uow, session, () -> {});
+        discussion.enqueue(task.id(), "Перенёс срок на пятницу");
+        discussion.enqueue(task.id(), "Ждём согласования");
+        UnitOfWork reopenedDb = new UnitOfWork(() -> DriverManager.getConnection(url, "sa", ""));
+        TaskDiscussion reopened = new TaskDiscussion(comments, reopenedDb, session, () -> {});
+        var queued = reopened.read(task.id()).entries();
+        assertEquals(2, queued.size());
+        assertTrue(queued.stream().allMatch(entry -> entry.state() == TaskDiscussion.State.PENDING));
+        assertNotEquals(queued.get(0).comment().id(), queued.get(1).comment().id());
+        assertTrue(comments.published.isEmpty());
+
+        sync.addStep(reopened);
+        assertEquals(SyncStatus.State.SYNCED, sync.synchronize().state());
+        assertEquals(SyncStatus.State.SYNCED, sync.synchronize().state());
+        Change edit = find(server.pushes.get(1), EntityType.TASK, task.id());
+        assertEquals(List.of("deadline"), edit.fields().stream().map(FieldChange::name).toList());
+        assertEquals(deadline.toString(), field(edit, "deadline").value().asText());
+        assertEquals(queued.stream().map(entry -> entry.comment().id()).toList(),
+                comments.published.stream().map(TaskDiscussion.Comment::id).toList());
+        assertEquals(java.util.Set.of("Перенёс срок на пятницу", "Ждём согласования"),
+                comments.published.stream().map(TaskDiscussion.Comment::text).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(List.of(TaskDiscussion.State.PUBLISHED, TaskDiscussion.State.PUBLISHED),
+                reopened.read(task.id()).entries().stream().map(TaskDiscussion.Entry::state).toList());
+    }
+
+    @Test
+    void anotherSessionCannotReadOrSendFirstUsersPendingComment() {
+        TaskView task = createTask("Две учётные записи");
+        assertEquals(SyncStatus.State.SYNCED, sync.synchronize().state());
+        CommentServer comments = new CommentServer();
+        TaskDiscussion discussion = new TaskDiscussion(comments, uow, session, () -> {});
+        UUID author = session.getCurrentUserId();
+        discussion.enqueue(task.id(), "Проверю утром");
+
+        session.signIn(MARIA);
+        assertTrue(discussion.read(task.id()).entries().isEmpty());
+        discussion.run();
+        assertTrue(comments.published.isEmpty());
+
+        session.signIn(author);
+        assertEquals(TaskDiscussion.State.PENDING, discussion.read(task.id()).entries().getFirst().state());
+        discussion.run();
+        assertEquals(1, comments.published.size());
+        assertEquals(author, comments.published.getFirst().authorId());
+        assertEquals(TaskDiscussion.State.PUBLISHED, discussion.read(task.id()).entries().getFirst().state());
+    }
+
+    private class CommentServer implements TaskDiscussion.Server {
+        private final List<TaskDiscussion.Comment> published = new ArrayList<>();
+
+        @Override
+        public TaskDiscussion.Comment publish(UUID taskId, UUID id, String text) {
+            var comment = new TaskDiscussion.Comment(id, session.getCurrentUserId(), "Автор", text,
+                    T0.plusSeconds(published.size()));
+            published.add(comment);
+            return comment;
+        }
+
+        @Override
+        public List<TaskDiscussion.Comment> list(UUID taskId) {
+            throw new AssertionError("Обсуждение закрыто, загрузка списка не ожидается");
+        }
+    }
 
     private TaskView createTask(String title) {
         ProjectView project = projectService.create("Проект", DevDataSeeder.DEV_ADMIN_ID);
