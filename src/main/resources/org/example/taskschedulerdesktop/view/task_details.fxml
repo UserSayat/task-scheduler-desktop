@@ -31,8 +31,13 @@
                    visible="false" managed="false"/>
     </VBox>
 
+    <HBox styleClass="detail-tabs" spacing="16">
+        <ToggleButton fx:id="detailsTab" text="Детали" styleClass="detail-tab"/>
+        <ToggleButton fx:id="discussionTab" text="Обсуждение" styleClass="detail-tab"/>
+    </HBox>
+
     <!-- Тело -->
-    <ScrollPane fitToWidth="true" styleClass="scroll-pane-clean" VBox.vgrow="ALWAYS">
+    <ScrollPane fx:id="detailsPane" fitToWidth="true" styleClass="scroll-pane-clean" VBox.vgrow="ALWAYS">
         <VBox styleClass="detail-body">
 
             <!-- Статус + Приоритет -->
@@ -189,4 +194,17 @@
 
         </VBox>
     </ScrollPane>
+
+    <VBox fx:id="discussionPane" visible="false" managed="false" VBox.vgrow="ALWAYS">
+        <ScrollPane fitToWidth="true" styleClass="scroll-pane-clean" VBox.vgrow="ALWAYS">
+            <VBox fx:id="commentList" styleClass="detail-body"/>
+        </ScrollPane>
+        <VBox styleClass="comment-composer" spacing="8">
+            <TextArea fx:id="commentInput" wrapText="true" prefRowCount="2"
+                      promptText="Написать комментарий…" styleClass="text-area-styled"/>
+            <HBox alignment="CENTER_RIGHT">
+                <Button fx:id="sendCommentButton" text="Отправить" styleClass="btn-primary"/>
+            </HBox>
+        </VBox>
+    </VBox>
 </VBox>

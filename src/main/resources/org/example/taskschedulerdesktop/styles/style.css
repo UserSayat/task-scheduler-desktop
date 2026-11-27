@@ -743,6 +743,31 @@
   -fx-border-width: 0 0 1 0;
 }
 .detail-body  { -fx-padding: 20 24; -fx-spacing: 18; }
+.detail-tabs {
+  -fx-padding: 0 24;
+  -fx-border-color: #e2e2dc;
+  -fx-border-width: 0 0 1 0;
+}
+.detail-tab {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent;
+  -fx-border-width: 0 0 2 0;
+  -fx-text-fill: #6b6b65;
+  -fx-font-size: 16px;
+  -fx-padding: 8 2;
+  -fx-cursor: hand;
+}
+.detail-tab:selected {
+  -fx-border-color: #1a3a8f;
+  -fx-text-fill: #111110;
+}
+.comment-composer {
+  -fx-padding: 12 24;
+  -fx-border-color: #e2e2dc;
+  -fx-border-width: 1 0 0 0;
+}
+.comment-author { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #111110; }
+.comment-status { -fx-font-size: 13px; -fx-text-fill: #6b6b65; }
 .detail-field-label {
   -fx-text-fill: #6b6b65;
   -fx-font-size: 15px;

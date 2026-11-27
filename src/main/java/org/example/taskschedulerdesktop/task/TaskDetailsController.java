@@ -2,6 +2,7 @@ package org.example.taskschedulerdesktop.task;
 
 import org.example.taskschedulerdesktop.shared.ui.MultiSelectField;
 import org.example.taskschedulerdesktop.shared.ui.ComboSearch;
+import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -21,22 +22,44 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static org.example.taskschedulerdesktop.shared.ui.DateFormatter.formatFull;
 
 public class TaskDetailsController implements RightSidebar {
 
+    public record DiscussionContext(TaskView task) {}
+
     private static final Logger log = LoggerFactory.getLogger(TaskDetailsController.class);
+    private static final DateTimeFormatter COMMENT_TIME = DateTimeFormatter.ofPattern("dd.MM HH:mm")
+            .withZone(ZoneId.systemDefault());
     private final AsyncTaskService taskService;
     private final AsyncUserService userService;
     private final AsyncPermissionService permissions;
+    private final TaskDiscussion discussion;
+
+    @FXML private ToggleButton detailsTab;
+    @FXML private ToggleButton discussionTab;
+    @FXML private ScrollPane detailsPane;
+    @FXML private VBox discussionPane;
+    @FXML private VBox commentList;
+    @FXML private TextArea commentInput;
+    @FXML private Button sendCommentButton;
+
+    private final Runnable discussionChanged = this::loadDiscussion;
+    private boolean discussionAvailable;
+    private boolean sendingComment;
+    private int discussionRead;
 
     @FXML private Label projectNameLabel;
     @FXML private Button closeButton;
@@ -110,14 +133,21 @@ public class TaskDetailsController implements RightSidebar {
     private PermissionService.TaskRights rights = PermissionService.TaskRights.NONE;
 
     public TaskDetailsController(AsyncTaskService taskService, AsyncUserService userService,
-                                 AsyncPermissionService permissions) {
+                                 AsyncPermissionService permissions, TaskDiscussion discussion) {
         this.taskService = taskService;
         this.userService = userService;
         this.permissions = permissions;
+        this.discussion = discussion;
     }
 
     @FXML
     public void initialize() {
+        detailsTab.setOnAction(event -> selectTab(false));
+        discussionTab.setOnAction(event -> selectTab(true));
+        discussionPane.sceneProperty().addListener((observable, oldScene, scene) -> watchDiscussion());
+        commentInput.textProperty().addListener((observable, oldText, newText) -> updateCommentInput());
+        sendCommentButton.setOnAction(event -> sendComment());
+        selectTab(false);
         // Поиск вводом с клавиатуры
         ComboSearch.install(executorComboBox);
         log.info("initialize()");
@@ -271,18 +301,133 @@ public class TaskDetailsController implements RightSidebar {
         log.info("setContext()");
         log.debug("context = {}", context);
 
-        if (!(context instanceof TaskView)) {
+        boolean openDiscussion = context instanceof DiscussionContext;
+        Object taskContext = openDiscussion ? ((DiscussionContext) context).task() : context;
+        if (!(taskContext instanceof TaskView task)) {
             log.error("Expected TaskView, received: {}", context.getClass().getSimpleName());
             throw new IllegalArgumentException();
         }
 
-        this.contextTask = (TaskView) context;
+        this.contextTask = task;
         log.info("context saved: {}", contextTask.title());
         exitEditMode();
         updateUI();
         loadRights();
         loadExtras();
         loadProjectTeam();
+        selectTab(openDiscussion);
+    }
+
+    private void selectTab(boolean comments) {
+        detailsTab.setSelected(!comments);
+        discussionTab.setSelected(comments);
+        show(detailsPane, !comments);
+        show(discussionPane, comments);
+        updateTitleMode();
+        watchDiscussion();
+    }
+
+    private void updateTitleMode() {
+        boolean editingTitle = editMode && detailsTab.isSelected();
+        show(taskNameLabel, !editingTitle);
+        show(newTaskNameLabel, editingTitle);
+    }
+
+    private void watchDiscussion() {
+        if (contextTask != null && discussionTab.isSelected() && discussionPane.getScene() != null) {
+            discussion.watch(contextTask.id(), discussionChanged);
+            loadDiscussion();
+        } else {
+            discussion.unwatch(discussionChanged);
+        }
+    }
+
+    private void loadDiscussion() {
+        UUID taskId = contextTask.id();
+        int request = ++discussionRead;
+        runDiscussion(() -> discussion.read(taskId), snapshot -> {
+            if (request == discussionRead && discussionTab.isSelected() && discussionPane.getScene() != null) {
+                showDiscussion(snapshot);
+            }
+        }, () -> {
+            if (request == discussionRead && discussionTab.isSelected() && discussionPane.getScene() != null) {
+                discussionAvailable = false;
+                updateCommentInput();
+                commentList.getChildren().setAll(new Label("Не удалось загрузить обсуждение"));
+            }
+        });
+    }
+
+    private void showDiscussion(TaskDiscussion.Snapshot snapshot) {
+        discussionAvailable = snapshot.available();
+        updateCommentInput();
+        if (snapshot.entries().isEmpty()) {
+            Label empty = new Label(snapshot.available() ? "Комментариев пока нет" : "Обсуждение недоступно");
+            empty.getStyleClass().add("comment-status");
+            commentList.getChildren().setAll(empty);
+            return;
+        }
+        commentList.getChildren().setAll(snapshot.entries().stream().map(this::commentRow).toList());
+    }
+
+    private Node commentRow(TaskDiscussion.Entry entry) {
+        TaskDiscussion.Comment comment = entry.comment();
+        Label author = new Label(comment.authorName() == null ? "Вы" : comment.authorName());
+        author.getStyleClass().add("comment-author");
+        Label status = new Label(switch (entry.state()) {
+            case PENDING -> "Ожидает отправки";
+            case REJECTED -> "Сервер отклонил комментарий";
+            case PUBLISHED -> COMMENT_TIME.format(comment.createdAt());
+        });
+        status.getStyleClass().add("comment-status");
+        FlowPane heading = new FlowPane(8, 3, author, status);
+        Label text = new Label(comment.text());
+        text.setWrapText(true);
+        text.setMaxWidth(Double.MAX_VALUE);
+        text.getStyleClass().add("detail-desc");
+        return new VBox(4, heading, text);
+    }
+
+    private void sendComment() {
+        UUID taskId = contextTask.id();
+        String text = commentInput.getText();
+        sendingComment = true;
+        updateCommentInput();
+        runDiscussion(() -> {
+            discussion.enqueue(taskId, text);
+            return null;
+        }, ignored -> {
+            sendingComment = false;
+            commentInput.clear();
+            updateCommentInput();
+            loadDiscussion();
+        }, () -> {
+            sendingComment = false;
+            updateCommentInput();
+            NavigationManager.showToast("Не удалось сохранить комментарий", "error");
+        });
+    }
+
+    private void updateCommentInput() {
+        String text = commentInput.getText();
+        commentInput.setDisable(!discussionAvailable || sendingComment);
+        sendCommentButton.setDisable(!discussionAvailable || sendingComment || text.isBlank()
+                || text.strip().length() > TaskDiscussion.MAX_LENGTH);
+    }
+
+    private <T> void runDiscussion(Callable<T> work, Consumer<T> success, Runnable failure) {
+        Task<T> operation = new Task<>() {
+            @Override
+            protected T call() throws Exception {
+                return work.call();
+            }
+        };
+        operation.setOnSucceeded(event -> success.accept(operation.getValue()));
+        operation.setOnFailed(event -> {
+            log.warn("Discussion operation failed", operation.getException());
+            failure.run();
+        });
+        Thread.startVirtualThread(operation);
     }
 
     private void loadProjectTeam() {
@@ -459,8 +604,7 @@ public class TaskDetailsController implements RightSidebar {
     private void enterEditMode() {
         editMode = true;
 
-        taskNameLabel.setVisible(false);
-        taskNameLabel.setManaged(false);
+        updateTitleMode();
         statusLabel.setVisible(false);
         statusLabel.setManaged(false);
         priorityLabel.setVisible(false);
@@ -476,8 +620,6 @@ public class TaskDetailsController implements RightSidebar {
         viewActionsHBox.setVisible(false);
         viewActionsHBox.setManaged(false);
 
-        newTaskNameLabel.setVisible(true);
-        newTaskNameLabel.setManaged(true);
         statusComboBox.setVisible(true);
         statusComboBox.setManaged(true);
         priorityComboBox.setVisible(true);
@@ -528,8 +670,7 @@ public class TaskDetailsController implements RightSidebar {
     private void exitEditMode() {
         editMode = false;
 
-        taskNameLabel.setVisible(true);
-        taskNameLabel.setManaged(true);
+        updateTitleMode();
         statusLabel.setVisible(true);
         statusLabel.setManaged(true);
         priorityLabel.setVisible(true);
@@ -545,8 +686,6 @@ public class TaskDetailsController implements RightSidebar {
         viewActionsHBox.setVisible(true);
         viewActionsHBox.setManaged(true);
 
-        newTaskNameLabel.setVisible(false);
-        newTaskNameLabel.setManaged(false);
         statusComboBox.setVisible(false);
         statusComboBox.setManaged(false);
         priorityComboBox.setVisible(false);

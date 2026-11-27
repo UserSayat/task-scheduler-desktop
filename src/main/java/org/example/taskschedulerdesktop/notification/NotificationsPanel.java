@@ -16,6 +16,7 @@ import org.example.taskschedulerdesktop.shared.event.EventBus;
 import org.example.taskschedulerdesktop.shared.navigation.NavigationManager;
 import org.example.taskschedulerdesktop.shared.navigation.Routes;
 import org.example.taskschedulerdesktop.task.AsyncTaskService;
+import org.example.taskschedulerdesktop.task.TaskDetailsController;
 
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -121,7 +122,8 @@ public class NotificationsPanel {
         }
         popup.hide();
         tasks.findTaskView(item.entityId(),
-                task -> NavigationManager.openRightSidebar(Routes.TASK_DETAILS, task),
+                task -> NavigationManager.openRightSidebar(Routes.TASK_DETAILS,
+                        "TASK_COMMENT_ADDED".equals(item.type()) ? new TaskDetailsController.DiscussionContext(task) : task),
                 error -> NavigationManager.showToast("Задача удалена или недоступна", "info"));
     }
 

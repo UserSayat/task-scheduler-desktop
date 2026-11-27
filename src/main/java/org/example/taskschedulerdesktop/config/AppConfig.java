@@ -55,6 +55,7 @@ import org.example.taskschedulerdesktop.task.CreateTaskController;
 import org.example.taskschedulerdesktop.task.H2TaskRepository;
 import org.example.taskschedulerdesktop.task.TaskCardService;
 import org.example.taskschedulerdesktop.task.TaskDetailsController;
+import org.example.taskschedulerdesktop.task.TaskDiscussion;
 import org.example.taskschedulerdesktop.task.TaskServiceImpl;
 import org.example.taskschedulerdesktop.task.TaskSyncAdapter;
 import org.example.taskschedulerdesktop.task.TaskTableController;
@@ -165,6 +166,8 @@ public class AppConfig {
         this.settingsService = new SettingsService(apiClient, unitOfWork, new SettingsRepository(unitOfWork), appSettings,
                 () -> log.info("System settings updated: {}", appSettings.all()));
         settingsService.loadLocal();
+        TaskDiscussion discussion = new TaskDiscussion(TaskDiscussion.http(apiClient), unitOfWork, session, syncScheduler::syncNow);
+        syncService.addStep(discussion);
         syncService.addStep(settingsService);
         syncService.setPushBatch(appSettings::pushBatch);
         syncScheduler.setInterval(appSettings::syncInterval);
@@ -197,7 +200,7 @@ public class AppConfig {
                 return new CreateTaskController(asyncTaskService, asyncProjectService, asyncUserService, asyncPermissionService);
             }
             if (clazz == TaskDetailsController.class) {
-                return new TaskDetailsController(asyncTaskService, asyncUserService, asyncPermissionService);
+                return new TaskDetailsController(asyncTaskService, asyncUserService, asyncPermissionService, discussion);
             }
             if (clazz == ProjectsController.class) {
                 return new ProjectsController(asyncProjectService);
