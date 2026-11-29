@@ -1,0 +1,1 @@
+ALTER TABLE task_comments ADD COLUMN pending_delete BOOLEAN NOT NULL DEFAULT FALSE;

@@ -16,6 +16,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Локальное обсуждение и отдельная очередь отправки комментариев. */
 public final class TaskDiscussion implements SyncStep {
@@ -26,11 +28,14 @@ public final class TaskDiscussion implements SyncStep {
 
     public record Comment(UUID id, UUID authorId, String authorName, String text, Instant createdAt) {}
     public record Entry(UUID taskId, Comment comment, State state) {}
-    public record Snapshot(boolean available, List<Entry> entries) {}
+    public record Snapshot(boolean available, List<Entry> entries, UUID viewerId) {}
 
     public interface Server {
         Comment publish(UUID taskId, UUID id, String text);
         List<Comment> list(UUID taskId);
+        default void delete(UUID taskId, UUID id) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     private record Create(UUID id, String text) {}
@@ -60,6 +65,11 @@ public final class TaskDiscussion implements SyncStep {
             public List<Comment> list(UUID taskId) {
                 return api.get(path(taskId), new TypeReference<>() {});
             }
+
+            @Override
+            public void delete(UUID taskId, UUID id) {
+                api.delete(path(taskId) + "/" + id);
+            }
         };
     }
 
@@ -79,10 +89,10 @@ public final class TaskDiscussion implements SyncStep {
         UUID userId = session.getCurrentUserId();
         return uow.read(() -> available(taskId)
                 ? new Snapshot(true, entries("""
-                    WHERE viewer_id = ? AND task_id = ?
+                    WHERE viewer_id = ? AND task_id = ? AND NOT pending_delete
                     ORDER BY created_at, id
-                    """, userId, taskId))
-                : new Snapshot(false, List.of()));
+                    """, userId, taskId), userId)
+                : new Snapshot(false, List.of(), userId));
     }
 
     public void enqueue(UUID taskId, String text) {
@@ -105,7 +115,7 @@ public final class TaskDiscussion implements SyncStep {
         UUID userId = session.getCurrentUserId();
         try {
             List<Entry> pending = uow.read(() -> entries("""
-                    WHERE viewer_id = ? AND state = 'PENDING'
+                    WHERE viewer_id = ? AND state = 'PENDING' AND NOT pending_delete
                     ORDER BY created_at, id
                     """, userId, null));
             for (Entry entry : pending) {
@@ -113,6 +123,12 @@ public final class TaskDiscussion implements SyncStep {
                     return;
                 }
                 send(userId, entry);
+            }
+            for (Entry entry : uow.read(() -> entries("WHERE viewer_id = ? AND pending_delete", userId, null))) {
+                if (!isCurrent(userId)) {
+                    return;
+                }
+                deleteFromServer(userId, entry);
             }
             Watch active = watch;
             if (active != null && active.userId().equals(userId) && isCurrent(userId)
@@ -128,6 +144,45 @@ public final class TaskDiscussion implements SyncStep {
                     }
                 });
             }
+        }
+    }
+
+    public void enqueueDelete(UUID taskId, UUID id) {
+        UUID userId = session.getCurrentUserId();
+        uow.inTransaction(() -> {
+            try (PreparedStatement statement = uow.connection().prepareStatement("""
+                    UPDATE task_comments SET pending_delete = TRUE
+                    WHERE viewer_id = ? AND task_id = ? AND id = ? AND author_id = ?
+                    """)) {
+                statement.setObject(1, userId);
+                statement.setObject(2, taskId);
+                statement.setObject(3, id);
+                statement.setObject(4, userId);
+                statement.executeUpdate();
+            }
+        });
+        requestSync.run();
+    }
+
+    private void deleteFromServer(UUID userId, Entry entry) {
+        UUID id = entry.comment().id();
+        try {
+            server.delete(entry.taskId(), id);
+        } catch (ApiException e) {
+            if (!isUnavailable(e)) {
+                throw e;
+            }
+        }
+        uow.inTransaction(() -> removeLocal(userId, entry.taskId(), id, "pending_delete"));
+    }
+
+    private void removeLocal(UUID userId, UUID taskId, UUID id, String condition) throws SQLException {
+        try (PreparedStatement statement = uow.connection().prepareStatement(
+                "DELETE FROM task_comments WHERE viewer_id = ? AND task_id = ? AND id = ? AND " + condition)) {
+            statement.setObject(1, userId);
+            statement.setObject(2, taskId);
+            statement.setObject(3, id);
+            statement.executeUpdate();
         }
     }
 
@@ -164,6 +219,14 @@ public final class TaskDiscussion implements SyncStep {
             if (isCurrent(userId)) {
                 uow.inTransaction(() -> {
                     if (available(taskId)) {
+                        Set<UUID> publishedIds = published.stream().map(Comment::id).collect(Collectors.toSet());
+                        for (Entry cached : entries("""
+                                WHERE viewer_id = ? AND task_id = ? AND state = 'PUBLISHED' AND NOT pending_delete
+                                """, userId, taskId)) {
+                            if (!publishedIds.contains(cached.comment().id())) {
+                                removeLocal(userId, taskId, cached.comment().id(), "NOT pending_delete AND state = 'PUBLISHED'");
+                            }
+                        }
                         for (Comment comment : published) {
                             save(userId, taskId, comment, State.PUBLISHED);
                         }

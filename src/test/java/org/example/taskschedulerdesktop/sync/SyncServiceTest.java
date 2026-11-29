@@ -460,6 +460,35 @@ class SyncServiceTest {
         assertEquals(TaskDiscussion.State.PUBLISHED, discussion.read(task.id()).entries().getFirst().state());
     }
 
+    @Test
+    void commentDeletedOfflineStaysHiddenAndDeletionRetriesAfterReconnect() {
+        TaskView task = createTask("Удаление комментария");
+        assertEquals(SyncStatus.State.SYNCED, sync.synchronize().state());
+        List<UUID> attempts = new ArrayList<>();
+        CommentServer api = new CommentServer() {
+            @Override
+            public void delete(UUID taskId, UUID id) {
+                attempts.add(id);
+                if (attempts.size() == 1) {
+                    throw new OfflineException("Нет сети", new IOException());
+                }
+            }
+        };
+        TaskDiscussion discussion = new TaskDiscussion(api, uow, session, () -> {});
+        discussion.enqueue(task.id(), "Удалю после публикации");
+        discussion.run();
+        UUID id = discussion.read(task.id()).entries().getFirst().comment().id();
+        discussion.enqueueDelete(task.id(), id);
+        assertThrows(OfflineException.class, discussion::run);
+
+        TaskDiscussion reopened = new TaskDiscussion(api, uow, session, () -> {});
+        assertTrue(reopened.read(task.id()).entries().isEmpty());
+        reopened.run();
+        reopened.run();
+        assertEquals(List.of(id, id), attempts);
+        assertTrue(reopened.read(task.id()).entries().isEmpty());
+    }
+
     private class CommentServer implements TaskDiscussion.Server {
         private final List<TaskDiscussion.Comment> published = new ArrayList<>();
 
