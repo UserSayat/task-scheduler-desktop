@@ -490,7 +490,8 @@
 .table-mono       { -fx-font-size: 15px;
                   -fx-text-fill: #8a8a84; }
 
-.task-table .scroll-bar {
+.task-table .scroll-bar,
+.comment-input .scroll-bar {
     -fx-background-color: transparent;
     -fx-padding: 0;
 }
@@ -516,18 +517,21 @@
     -fx-max-width: 0;  -fx-max-height: 0;
 }
 
-.task-table .scroll-bar .track {
+.task-table .scroll-bar .track,
+.comment-input .scroll-bar .track {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
     -fx-background-radius: 0;
     -fx-border-radius: 0;
 }
 
-.task-table .scroll-bar .thumb {
+.task-table .scroll-bar .thumb,
+.comment-input .scroll-bar .thumb {
     -fx-background-color: #c8c8c0;
     -fx-background-radius: 3;
 }
-.task-table .scroll-bar .thumb:hover {
+.task-table .scroll-bar .thumb:hover,
+.comment-input .scroll-bar .thumb:hover {
     -fx-background-color: #9b9b95;
 }
 
@@ -737,44 +741,88 @@
 
 /* ── Детальная панель задачи ────────────────────────── */
 .detail-root { -fx-background-color: white; -fx-min-width: 380; -fx-max-width: 380; }
+.task-details-shell { -fx-background-color: white; }
+.discussion-toolbar { -fx-padding: 4 24; -fx-border-color: #e2e2dc; -fx-border-width: 0 0 1 0; }
+.discussion-action, .discussion-collapse {
+  -fx-background-color: transparent; -fx-font-size: 16px; -fx-cursor: hand;
+}
+.discussion-action { -fx-text-fill: #1a3a8f; }
+.discussion-collapse { -fx-text-fill: #6b6b65; }
+.discussion-action:hover, .discussion-collapse:hover { -fx-background-color: #f6f6f4; }
 .detail-header {
   -fx-padding: 20 24 20 24;
   -fx-border-color: #e2e2dc;
   -fx-border-width: 0 0 1 0;
 }
 .detail-body  { -fx-padding: 20 24; -fx-spacing: 18; }
-.detail-tabs {
-  -fx-padding: 0 24;
-  -fx-border-color: #e2e2dc;
-  -fx-border-width: 0 0 1 0;
+.discussion-drawer {
+  -fx-min-width: 380; -fx-pref-width: 380; -fx-max-width: 380;
+  -fx-background-color: white;
+  -fx-border-color: #e2e2dc; -fx-border-width: 0 0 0 1;
 }
-.detail-tab {
-  -fx-background-color: transparent;
-  -fx-border-color: transparent;
-  -fx-border-width: 0 0 2 0;
-  -fx-text-fill: #6b6b65;
-  -fx-font-size: 16px;
-  -fx-padding: 8 2;
-  -fx-cursor: hand;
-}
-.detail-tab:selected {
-  -fx-border-color: #1a3a8f;
-  -fx-text-fill: #111110;
+.drawer-close {
+  -fx-background-color: transparent; -fx-text-fill: #6b6b65;
+  -fx-font-size: 22px; -fx-cursor: hand;
 }
 .comment-composer {
   -fx-padding: 12 24;
   -fx-border-color: #e2e2dc;
   -fx-border-width: 1 0 0 0;
 }
+.comment-card {
+  -fx-background-color: #f6f6f4;
+  -fx-background-radius: 10;
+  -fx-border-color: #e2e2dc;
+  -fx-border-radius: 10;
+  -fx-padding: 10 12;
+}
+.comment-menu {
+  -fx-background-color: white;
+  -fx-background-insets: 0;
+  -fx-background-radius: 8;
+  -fx-border-color: #e2e2dc;
+  -fx-border-radius: 8;
+  -fx-border-width: 1;
+  -fx-padding: 0;
+}
+.comment-menu .menu-item,
+.comment-menu .menu-item:focused {
+  -fx-background-color: white;
+  -fx-background-radius: 8;
+  -fx-padding: 7 12;
+}
+.comment-menu .menu-item .label,
+.comment-menu .menu-item:focused .label {
+  -fx-text-fill: black;
+  -fx-font-size: 14px;
+}
 .comment-author { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #111110; }
+.comment-field {
+  -fx-background-color: white;
+  -fx-border-color: #c8c8c0;
+  -fx-padding: 0;
+}
+.comment-input { -fx-font-size: 16px; -fx-padding: 0; }
+.comment-input .content { -fx-padding: 2 8; }
+.comment-input, .comment-input:focused, .comment-input .content {
+  -fx-background-color: white;
+  -fx-background-insets: 0;
+}
+.comment-send {
+  -fx-min-width: 32; -fx-pref-width: 32; -fx-max-width: 32;
+  -fx-min-height: 32; -fx-pref-height: 32; -fx-max-height: 32;
+  -fx-background-color: transparent; -fx-background-radius: 0;
+  -fx-padding: 0; -fx-cursor: hand;
+}
+.comment-send-icon { -fx-fill: #1a3a8f; }
+.comment-send:hover, .comment-send:focused { -fx-background-color: #e8edf8; }
+.comment-send:disabled { -fx-opacity: 0.4; }
 .comment-status { -fx-font-size: 13px; -fx-text-fill: #6b6b65; }
 .detail-field-label {
   -fx-text-fill: #6b6b65;
   -fx-font-size: 15px;
   -fx-padding: 0 0 5 0;
 }
-.detail-project { -fx-text-fill: #6b6b65; -fx-font-size: 15px;
- -fx-padding: 0 0 6 0; }
 .detail-title   { -fx-font-family: "Georgia", serif; -fx-font-size: 19px;
                 -fx-text-fill: #111110; -fx-wrap-text: true; }
 .detail-desc-box {
@@ -812,7 +860,8 @@
 .scroll-pane-clean .viewport {
     -fx-background-color: transparent;
 }
-.scroll-pane-clean .scroll-bar:vertical   { -fx-pref-width: 6; }
+.scroll-pane-clean .scroll-bar:vertical,
+.comment-input .scroll-bar:vertical { -fx-pref-width: 6; }
 .scroll-pane-clean .scroll-bar:horizontal { -fx-pref-height: 6; }
 
 /* Фон самого скроллбара — прозрачный */

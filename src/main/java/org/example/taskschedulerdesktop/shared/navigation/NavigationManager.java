@@ -594,7 +594,7 @@ public class NavigationManager {
             // Раскладка панели — до начала выезда, иначе первый кадр анимации запаздывает
             globalStackPane.applyCss();
             globalStackPane.layout();
-            var slide = Animations.slidePanel(rightSidebar, sidebarOverlay, RIGHT_SIDEBAR_WIDTH, true);
+            var slide = Animations.slidePanel(rightSidebar, sidebarOverlay, rightSidebar.getLayoutBounds().getWidth(), true);
             sidebarSlide = slide;
             slide.setOnFinished(event -> {
                 if (sidebarSlide == slide) {
@@ -652,7 +652,7 @@ public class NavigationManager {
         // Пока панель уезжает, щелчки проходят сквозь неё и затемнение к странице
         closingSidebar.setMouseTransparent(true);
         closingOverlay.setMouseTransparent(true);
-        var animateSidebar = Animations.slidePanel(closingSidebar, closingOverlay, RIGHT_SIDEBAR_WIDTH, false);
+        var animateSidebar = Animations.slidePanel(closingSidebar, closingOverlay, closingSidebar.getLayoutBounds().getWidth(), false);
         animateSidebar.setOnFinished(event -> globalStackPane.getChildren().removeAll(closingSidebar, closingOverlay));
         animateSidebar.play();
     }
@@ -831,7 +831,7 @@ public class NavigationManager {
     }
 
     private static void sizeSidebar(Parent sidebar) {
-        if (sidebar instanceof Region region) {
+        if (sidebar instanceof Region region && region.getMaxWidth() != Region.USE_PREF_SIZE) {
             region.setPrefWidth(RIGHT_SIDEBAR_WIDTH);
             region.setMaxWidth(RIGHT_SIDEBAR_WIDTH);
         }

@@ -5,206 +5,213 @@
 <?import javafx.scene.*?>
 <?import javafx.scene.control.*?>
 <?import org.example.taskschedulerdesktop.shared.ui.MultiSelectField?>
+<?import org.example.taskschedulerdesktop.shared.ui.CommentTextArea?>
+<?import javafx.scene.shape.SVGPath?>
 <?import javafx.scene.layout.*?>
 
-<VBox styleClass="detail-root"
+<VBox fx:id="taskDetailsShell" maxWidth="-Infinity" styleClass="task-details-shell"
       fx:controller="org.example.taskschedulerdesktop.task.TaskDetailsController"
       xmlns="http://javafx.com/javafx/21"
       xmlns:fx="http://javafx.com/fxml/1">
 
-    <!-- Шапка -->
-    <VBox styleClass="detail-header" spacing="6">
-        <HBox alignment="TOP_RIGHT">
-            <Label fx:id="projectNameLabel" text="РЕДИЗАЙН ПОРТАЛА"
-                   styleClass="detail-project" HBox.hgrow="ALWAYS"/>
-            <Button fx:id="closeButton" text="×"
-                    style="-fx-background-color:transparent;-fx-text-fill:#6b6b65;
-                           -fx-font-size:22px;-fx-cursor:hand;-fx-border-width:0;"/>
-        </HBox>
-        <!-- Режим просмотра -->
-        <Label fx:id="taskNameLabel"
-               text="Утвердить макеты главной страницы"
-               styleClass="detail-title" wrapText="true"/>
-        <!-- Режим редактирования -->
-        <TextField fx:id="newTaskNameLabel"
-                   styleClass="text-field-styled"
-                   visible="false" managed="false"/>
-    </VBox>
-
-    <HBox styleClass="detail-tabs" spacing="16">
-        <ToggleButton fx:id="detailsTab" text="Детали" styleClass="detail-tab"/>
-        <ToggleButton fx:id="discussionTab" text="Обсуждение" styleClass="detail-tab"/>
+    <HBox styleClass="detail-header" spacing="8" alignment="CENTER_LEFT">
+        <VBox alignment="CENTER_LEFT" HBox.hgrow="ALWAYS" minWidth="0">
+            <!-- Режим просмотра -->
+            <Label fx:id="taskNameLabel"
+                   text="Утвердить макеты главной страницы"
+                   styleClass="detail-title" wrapText="true"/>
+            <!-- Режим редактирования -->
+            <TextField fx:id="newTaskNameLabel"
+                       styleClass="text-field-styled"
+                       visible="false" managed="false"/>
+        </VBox>
+        <Button fx:id="closeButton" text="×" minWidth="-Infinity" accessibleText="Закрыть карточку задачи"
+                style="-fx-background-color:transparent;-fx-text-fill:#6b6b65;
+                       -fx-font-size:22px;-fx-cursor:hand;-fx-border-width:0;"/>
     </HBox>
+    <HBox styleClass="discussion-toolbar" alignment="CENTER_LEFT">
+        <ToggleButton fx:id="discussionButton" text="Комментарии" styleClass="discussion-action"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Button fx:id="closeDiscussionButton" text="Свернуть" visible="false" managed="false"
+                styleClass="discussion-collapse"/>
+    </HBox>
+    <HBox VBox.vgrow="ALWAYS">
+        <VBox fx:id="taskDetailsCard" prefWidth="380" styleClass="detail-root">
+            <!-- Тело -->
+            <ScrollPane fx:id="detailsPane" fitToWidth="true" styleClass="scroll-pane-clean" VBox.vgrow="ALWAYS">
+                <VBox styleClass="detail-body">
 
-    <!-- Тело -->
-    <ScrollPane fx:id="detailsPane" fitToWidth="true" styleClass="scroll-pane-clean" VBox.vgrow="ALWAYS">
-        <VBox styleClass="detail-body">
+                    <!-- Статус + Приоритет -->
+                    <GridPane hgap="16">
+                        <columnConstraints>
+                            <ColumnConstraints hgrow="ALWAYS" percentWidth="50"/>
+                            <ColumnConstraints hgrow="ALWAYS" percentWidth="50"/>
+                        </columnConstraints>
 
-            <!-- Статус + Приоритет -->
-            <GridPane hgap="16">
-                <columnConstraints>
-                    <ColumnConstraints hgrow="ALWAYS" percentWidth="50"/>
-                    <ColumnConstraints hgrow="ALWAYS" percentWidth="50"/>
-                </columnConstraints>
+                        <VBox GridPane.columnIndex="0" spacing="6">
+                            <Label text="СТАТУС" styleClass="detail-field-label"/>
+                            <!-- Просмотр -->
+                            <Label fx:id="statusLabel" text="На проверке"
+                                   styleClass="badge-review"/>
+                            <!-- Редактирование -->
+                            <ComboBox fx:id="statusComboBox" maxWidth="Infinity"
+                                      styleClass="combo-box-styled"
+                                      visible="false" managed="false"/>
+                        </VBox>
 
-                <VBox GridPane.columnIndex="0" spacing="6">
-                    <Label text="СТАТУС" styleClass="detail-field-label"/>
-                    <!-- Просмотр -->
-                    <Label fx:id="statusLabel" text="На проверке"
-                           styleClass="badge-review"/>
-                    <!-- Редактирование -->
-                    <ComboBox fx:id="statusComboBox" maxWidth="Infinity"
-                              styleClass="combo-box-styled"
-                              visible="false" managed="false"/>
-                </VBox>
+                        <VBox GridPane.columnIndex="1" spacing="6">
+                            <Label text="ПРИОРИТЕТ" styleClass="detail-field-label"/>
+                            <Label fx:id="priorityLabel" text="Высокий"
+                                   styleClass="badge-high"/>
+                            <ComboBox fx:id="priorityComboBox" maxWidth="Infinity"
+                                      styleClass="combo-box-styled"
+                                      visible="false" managed="false"/>
+                        </VBox>
+                    </GridPane>
 
-                <VBox GridPane.columnIndex="1" spacing="6">
-                    <Label text="ПРИОРИТЕТ" styleClass="detail-field-label"/>
-                    <Label fx:id="priorityLabel" text="Высокий"
-                           styleClass="badge-high"/>
-                    <ComboBox fx:id="priorityComboBox" maxWidth="Infinity"
-                              styleClass="combo-box-styled"
-                              visible="false" managed="false"/>
-                </VBox>
-            </GridPane>
+                    <!-- Автор: кто создал задачу и когда -->
+                    <VBox spacing="6" minWidth="0">
+                        <Label text="АВТОР" styleClass="detail-field-label"/>
+                        <HBox spacing="10" alignment="CENTER_LEFT">
+                            <StackPane styleClass="avatar-box">
+                                <Label fx:id="authorAvatarLabel" styleClass="avatar-text"/>
+                            </StackPane>
+                            <Label fx:id="authorNameLabel" wrapText="true" minWidth="0"
+                                   style="-fx-font-size:16px;-fx-text-fill:#111110;"/>
+                        </HBox>
+                    </VBox>
 
-            <!-- Автор: кто создал задачу и когда -->
-            <VBox spacing="6">
-                <Label text="АВТОР" styleClass="detail-field-label"/>
-                <HBox spacing="10" alignment="CENTER_LEFT">
-                    <StackPane styleClass="avatar-box">
-                        <Label fx:id="authorAvatarLabel" styleClass="avatar-text"/>
-                    </StackPane>
-                    <Label fx:id="authorNameLabel"
-                           style="-fx-font-size:16px;-fx-text-fill:#111110;"/>
-                </HBox>
-            </VBox>
+                    <!-- Ответственный -->
+                    <VBox spacing="6" minWidth="0">
+                        <Label text="ОТВЕТСТВЕННЫЙ" styleClass="detail-field-label"/>
+                        <HBox spacing="10" alignment="CENTER_LEFT" fx:id="assigneeView">
+                            <StackPane styleClass="avatar-box">
+                                <Label fx:id="executorAvatarLabel" text="АК" styleClass="avatar-text"/>
+                            </StackPane>
+                            <Label fx:id="executorNameLabel" text="Алексей Козлов" wrapText="true" minWidth="0"
+                                   style="-fx-font-size:16px;-fx-text-fill:#111110;"/>
+                        </HBox>
+                        <ComboBox fx:id="executorComboBox" maxWidth="Infinity"
+                                  styleClass="combo-box-styled"
+                                  visible="false" managed="false"/>
+                    </VBox>
 
-            <!-- Ответственный -->
-            <VBox spacing="6">
-                <Label text="ОТВЕТСТВЕННЫЙ" styleClass="detail-field-label"/>
-                <HBox spacing="10" alignment="CENTER_LEFT" fx:id="assigneeView">
-                    <StackPane styleClass="avatar-box">
-                        <Label fx:id="executorAvatarLabel" text="АК" styleClass="avatar-text"/>
-                    </StackPane>
-                    <Label fx:id="executorNameLabel" text="Алексей Козлов"
-                           style="-fx-font-size:16px;-fx-text-fill:#111110;"/>
-                </HBox>
-                <ComboBox fx:id="executorComboBox" maxWidth="Infinity"
-                          styleClass="combo-box-styled"
-                          visible="false" managed="false"/>
-            </VBox>
+                    <!-- Соисполнители -->
+                    <VBox spacing="6" minWidth="0">
+                        <Label text="СОИСПОЛНИТЕЛИ" styleClass="detail-field-label"/>
+                        <Label fx:id="coExecutorsLabel" wrapText="true" styleClass="detail-people"/>
+                        <MultiSelectField fx:id="coExecutorsMenu" maxWidth="Infinity"
+                                    visible="false" managed="false"/>
+                    </VBox>
 
-            <!-- Соисполнители -->
-            <VBox spacing="6">
-                <Label text="СОИСПОЛНИТЕЛИ" styleClass="detail-field-label"/>
-                <Label fx:id="coExecutorsLabel" wrapText="true" styleClass="detail-people"/>
-                <MultiSelectField fx:id="coExecutorsMenu" maxWidth="Infinity" 
-                            visible="false" managed="false"/>
-            </VBox>
+                    <!-- Наблюдатели -->
+                    <VBox spacing="6" minWidth="0">
+                        <Label text="НАБЛЮДАТЕЛИ" styleClass="detail-field-label"/>
+                        <Label fx:id="observersLabel" wrapText="true" styleClass="detail-people"/>
+                        <MultiSelectField fx:id="observersMenu" maxWidth="Infinity"
+                                    visible="false" managed="false"/>
+                    </VBox>
 
-            <!-- Наблюдатели -->
-            <VBox spacing="6">
-                <Label text="НАБЛЮДАТЕЛИ" styleClass="detail-field-label"/>
-                <Label fx:id="observersLabel" wrapText="true" styleClass="detail-people"/>
-                <MultiSelectField fx:id="observersMenu" maxWidth="Infinity" 
-                            visible="false" managed="false"/>
-            </VBox>
+                    <!-- Сроки -->
+                    <GridPane hgap="16">
+                        <columnConstraints>
+                            <ColumnConstraints hgrow="ALWAYS" percentWidth="50"/>
+                            <ColumnConstraints hgrow="ALWAYS" percentWidth="50"/>
+                        </columnConstraints>
+                        <VBox GridPane.columnIndex="0" spacing="6">
+                            <Label text="НАЧАЛО" styleClass="detail-field-label"/>
+                            <Label fx:id="startDateLabel"
+                                   style="-fx-font-size:16px;-fx-text-fill:#111110;"/>
+                            <DatePicker fx:id="startDatePicker" maxWidth="Infinity"
+                                        visible="false" managed="false"/>
+                        </VBox>
+                        <VBox GridPane.columnIndex="1" spacing="6">
+                            <Label text="ДЕДЛАЙН" styleClass="detail-field-label"/>
+                            <Label fx:id="deadlineLabel" text="03 авг"
+                                   style="-fx-font-size:16px;-fx-text-fill:#111110;"/>
+                            <DatePicker fx:id="deadlineDatePicker" maxWidth="Infinity"
+                                        visible="false" managed="false"/>
+                        </VBox>
+                    </GridPane>
 
-            <!-- Сроки -->
-            <GridPane hgap="16">
-                <columnConstraints>
-                    <ColumnConstraints hgrow="ALWAYS" percentWidth="50"/>
-                    <ColumnConstraints hgrow="ALWAYS" percentWidth="50"/>
-                </columnConstraints>
-                <VBox GridPane.columnIndex="0" spacing="6">
-                    <Label text="НАЧАЛО" styleClass="detail-field-label"/>
-                    <Label fx:id="startDateLabel"
-                           style="-fx-font-size:16px;-fx-text-fill:#111110;"/>
-                    <DatePicker fx:id="startDatePicker" maxWidth="Infinity"
+                    <!-- Теги -->
+                    <VBox spacing="6">
+                        <Label text="ТЕГИ" styleClass="detail-field-label"/>
+                        <FlowPane fx:id="tagsFlowPane"
+                                  hgap="6"
+                                  vgap="6"/>
+                        <!-- Выбор из существующих тегов (TagPicker) -->
+                        <MultiSelectField fx:id="tagsMenu" maxWidth="Infinity"
+                                    visible="false" managed="false"/>
+                    </VBox>
+
+                    <!-- Описание -->
+                    <VBox spacing="6">
+                        <Label text="ОПИСАНИЕ" styleClass="detail-field-label"/>
+                        <VBox fx:id="descriptionBox" styleClass="detail-desc-box">
+                            <Label fx:id="taskDescriptionLabel" wrapText="true" styleClass="detail-desc"/>
+                        </VBox>
+                        <TextArea fx:id="descriptionTextArea" wrapText="true" prefRowCount="5"
+                                  promptText="Подробности задачи" styleClass="text-area-styled"
+                                  visible="false" managed="false"/>
+                    </VBox>
+
+                    <!-- Кнопки действий — режим просмотра -->
+                    <HBox fx:id="viewActionsHBox" spacing="8" alignment="CENTER_LEFT">
+                        <Button fx:id="acceptButton" text="Взять в работу" styleClass="btn-primary"
+                                HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                        <Button fx:id="joinButton" text="Присоединиться" styleClass="btn-primary"
+                                HBox.hgrow="ALWAYS" maxWidth="Infinity" visible="false" managed="false"/>
+                        <Button fx:id="leaveButton" text="Отказаться" styleClass="btn-secondary"
                                 visible="false" managed="false"/>
-                </VBox>
-                <VBox GridPane.columnIndex="1" spacing="6">
-                    <Label text="ДЕДЛАЙН" styleClass="detail-field-label"/>
-                    <Label fx:id="deadlineLabel" text="03 авг"
-                           style="-fx-font-size:16px;-fx-text-fill:#111110;"/>
-                    <DatePicker fx:id="deadlineDatePicker" maxWidth="Infinity"
-                                visible="false" managed="false"/>
-                </VBox>
-            </GridPane>
+                        <Button fx:id="editButton" text="Изменить" styleClass="btn-secondary"/>
+                    </HBox>
 
-            <!-- Теги -->
-            <VBox spacing="6">
-                <Label text="ТЕГИ" styleClass="detail-field-label"/>
-                <FlowPane fx:id="tagsFlowPane"
-                          hgap="6"
-                          vgap="6"/>
-                <!-- Выбор из существующих тегов (TagPicker) -->
-                <MultiSelectField fx:id="tagsMenu" maxWidth="Infinity" 
-                            visible="false" managed="false"/>
-            </VBox>
-
-            <!-- Описание -->
-            <VBox spacing="6">
-                <Label text="ОПИСАНИЕ" styleClass="detail-field-label"/>
-                <VBox fx:id="descriptionBox" styleClass="detail-desc-box">
-                    <Label fx:id="taskDescriptionLabel" wrapText="true" styleClass="detail-desc"/>
-                </VBox>
-                <TextArea fx:id="descriptionTextArea" wrapText="true" prefRowCount="5"
-                          promptText="Подробности задачи" styleClass="text-area-styled"
-                          visible="false" managed="false"/>
-            </VBox>
-
-            <!-- Кнопки действий — режим просмотра -->
-            <HBox fx:id="viewActionsHBox" spacing="8" visible="true" managed="true">
-                <Button fx:id="acceptButton" text="Взять в работу" styleClass="btn-primary"
-                        HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
-                <Button fx:id="joinButton" text="Присоединиться" styleClass="btn-primary"
-                        HBox.hgrow="ALWAYS" maxWidth="Infinity" visible="false" managed="false"/>
-                <Button fx:id="leaveButton" text="Отказаться" styleClass="btn-secondary"
-                        visible="false" managed="false"/>
-                <Button text="Изменить" fx:id="editButton"
-                        styleClass="btn-secondary"/>
-            </HBox>
-
-            <!-- Кнопки — режим редактирования -->
-            <HBox fx:id="editActionsHBox" spacing="8" visible="false" managed="false">
-                <Button fx:id="saveEditedTaskButton" text="Сохранить"
-                        styleClass="btn-primary" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
-                <Button fx:id="cancelEditButton" text="Отмена"
-                        styleClass="btn-secondary"/>
-            </HBox>
-
-            <!-- Удаление -->
-            <VBox spacing="6">
-                <Button fx:id="deleteButton" text="Удалить задачу"
-                        styleClass="btn-ghost-danger"/>
-                <VBox fx:id="confirmDeletePanelVBox" styleClass="confirm-delete-box"
-                      spacing="8" visible="false" managed="false">
-                    <Label text="Удалить задачу безвозвратно?"
-                           styleClass="confirm-delete-text"/>
-                    <HBox spacing="8">
-                        <Button fx:id="confirmDeleteButton" text="Да, удалить"
-                                styleClass="btn-danger" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
-                        <Button fx:id="cancelDeleteButton" text="Отмена"
+                    <!-- Кнопки — режим редактирования -->
+                    <HBox fx:id="editActionsHBox" spacing="8" visible="false" managed="false">
+                        <Button fx:id="saveEditedTaskButton" text="Сохранить"
+                                styleClass="btn-primary" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                        <Button fx:id="cancelEditButton" text="Отмена"
                                 styleClass="btn-secondary"/>
+                    </HBox>
+
+                    <!-- Удаление -->
+                    <Button fx:id="deleteButton" text="Удалить задачу" styleClass="btn-ghost-danger"/>
+                    <VBox fx:id="confirmDeletePanelVBox" styleClass="confirm-delete-box"
+                          spacing="8" visible="false" managed="false">
+                        <Label text="Удалить задачу безвозвратно?"
+                               styleClass="confirm-delete-text"/>
+                        <HBox spacing="8">
+                            <Button fx:id="confirmDeleteButton" text="Да, удалить"
+                                    styleClass="btn-danger" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                            <Button fx:id="cancelDeleteButton" text="Отмена"
+                                    styleClass="btn-secondary"/>
+                        </HBox>
+                    </VBox>
+
+                </VBox>
+            </ScrollPane>
+        </VBox>
+        <StackPane fx:id="discussionSlot" minWidth="0" prefWidth="0" maxWidth="-Infinity" alignment="CENTER_LEFT">
+            <VBox fx:id="discussionPane" prefWidth="380" styleClass="discussion-drawer">
+                <ScrollPane fitToWidth="true" styleClass="scroll-pane-clean" VBox.vgrow="ALWAYS">
+                    <VBox fx:id="commentList" styleClass="detail-body"/>
+                </ScrollPane>
+                <VBox styleClass="comment-composer">
+                    <HBox alignment="BOTTOM_RIGHT" fillHeight="false" styleClass="comment-field">
+                        <CommentTextArea fx:id="commentInput" minWidth="0"
+                                  HBox.hgrow="ALWAYS" promptText="Написать комментарий…" styleClass="comment-input"/>
+                        <Button fx:id="sendCommentButton" accessibleText="Отправить комментарий"
+                                styleClass="comment-send">
+                            <graphic>
+                                <SVGPath styleClass="comment-send-icon"
+                                         content="M 1 8.5 L 19 1 L 14.5 18 L 9 12 L 15.8 4.6 L 7.3 10.5 Z"/>
+                            </graphic>
+                            <tooltip><Tooltip text="Отправить комментарий"/></tooltip>
+                        </Button>
                     </HBox>
                 </VBox>
             </VBox>
-
-        </VBox>
-    </ScrollPane>
-
-    <VBox fx:id="discussionPane" visible="false" managed="false" VBox.vgrow="ALWAYS">
-        <ScrollPane fitToWidth="true" styleClass="scroll-pane-clean" VBox.vgrow="ALWAYS">
-            <VBox fx:id="commentList" styleClass="detail-body"/>
-        </ScrollPane>
-        <VBox styleClass="comment-composer" spacing="8">
-            <TextArea fx:id="commentInput" wrapText="true" prefRowCount="2"
-                      promptText="Написать комментарий…" styleClass="text-area-styled"/>
-            <HBox alignment="CENTER_RIGHT">
-                <Button fx:id="sendCommentButton" text="Отправить" styleClass="btn-primary"/>
-            </HBox>
-        </VBox>
-    </VBox>
+        </StackPane>
+    </HBox>
 </VBox>

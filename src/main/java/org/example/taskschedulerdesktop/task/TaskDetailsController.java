@@ -4,10 +4,26 @@ import org.example.taskschedulerdesktop.shared.ui.MultiSelectField;
 import org.example.taskschedulerdesktop.shared.ui.ComboSearch;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
+import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
+import javafx.scene.layout.StackPane;
+import javafx.util.Duration;
+import org.example.taskschedulerdesktop.shared.ui.Animations;
 import javafx.scene.Node;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.control.*;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.example.taskschedulerdesktop.access.AsyncPermissionService;
 import org.example.taskschedulerdesktop.access.PermissionService;
@@ -40,6 +56,9 @@ public class TaskDetailsController implements RightSidebar {
 
     public record DiscussionContext(TaskView task) {}
 
+    private static final KeyCodeCombination SEND_COMMENT =
+            new KeyCodeCombination(KeyCode.ENTER, KeyCombination.SHORTCUT_DOWN);
+
     private static final Logger log = LoggerFactory.getLogger(TaskDetailsController.class);
     private static final DateTimeFormatter COMMENT_TIME = DateTimeFormatter.ofPattern("dd.MM HH:mm")
             .withZone(ZoneId.systemDefault());
@@ -48,9 +67,12 @@ public class TaskDetailsController implements RightSidebar {
     private final AsyncPermissionService permissions;
     private final TaskDiscussion discussion;
 
-    @FXML private ToggleButton detailsTab;
-    @FXML private ToggleButton discussionTab;
-    @FXML private ScrollPane detailsPane;
+    @FXML private ToggleButton discussionButton;
+    @FXML private Button closeDiscussionButton;
+    private Timeline discussionSlide;
+    @FXML private StackPane discussionSlot;
+    @FXML private VBox taskDetailsShell;
+    @FXML private VBox taskDetailsCard;
     @FXML private VBox discussionPane;
     @FXML private VBox commentList;
     @FXML private TextArea commentInput;
@@ -61,7 +83,6 @@ public class TaskDetailsController implements RightSidebar {
     private boolean sendingComment;
     private int discussionRead;
 
-    @FXML private Label projectNameLabel;
     @FXML private Button closeButton;
 
     @FXML private Label taskNameLabel;
@@ -142,12 +163,18 @@ public class TaskDetailsController implements RightSidebar {
 
     @FXML
     public void initialize() {
-        detailsTab.setOnAction(event -> selectTab(false));
-        discussionTab.setOnAction(event -> selectTab(true));
+        taskDetailsShell.prefWidthProperty().bind(taskDetailsCard.prefWidthProperty().add(discussionSlot.prefWidthProperty()));
+        Animations.clipToBounds(discussionSlot);
+        discussionButton.setOnAction(event -> showDiscussionPane(discussionButton.isSelected()));
+        closeDiscussionButton.setOnAction(event -> {
+            showDiscussionPane(false);
+            discussionButton.requestFocus();
+        });
         discussionPane.sceneProperty().addListener((observable, oldScene, scene) -> watchDiscussion());
         commentInput.textProperty().addListener((observable, oldText, newText) -> updateCommentInput());
         sendCommentButton.setOnAction(event -> sendComment());
-        selectTab(false);
+        commentInput.addEventFilter(KeyEvent.KEY_PRESSED, this::handleCommentShortcut);
+        updateCommentInput();
         // Поиск вводом с клавиатуры
         ComboSearch.install(executorComboBox);
         log.info("initialize()");
@@ -315,26 +342,40 @@ public class TaskDetailsController implements RightSidebar {
         loadRights();
         loadExtras();
         loadProjectTeam();
-        selectTab(openDiscussion);
-    }
-
-    private void selectTab(boolean comments) {
-        detailsTab.setSelected(!comments);
-        discussionTab.setSelected(comments);
-        show(detailsPane, !comments);
-        show(discussionPane, comments);
-        updateTitleMode();
+        showDiscussionPane(openDiscussion);
         watchDiscussion();
     }
 
+    private void showDiscussionPane(boolean open) {
+        double width = discussionPane.prefWidth(-1);
+        double from = discussionSlot.getPrefWidth();
+        if (discussionSlide != null) {
+            discussionSlide.stop();
+            discussionSlide = null;
+        }
+        discussionButton.setSelected(open);
+        show(closeDiscussionButton, open);
+        discussionSlot.setDisable(!open);
+        double to = open ? width : 0;
+        if (discussionPane.getScene() != null && Animations.enabled() && width > 0 && Math.abs(to - from) > 1) {
+            double duration = (open ? 220 : 260) * Math.abs(to - from) / width;
+            discussionSlide = new Timeline(new KeyFrame(Duration.millis(duration),
+                    new KeyValue(discussionSlot.prefWidthProperty(), to,
+                            open ? Interpolator.EASE_OUT : Interpolator.EASE_IN)));
+            discussionSlide.setOnFinished(event -> discussionSlide = null);
+            discussionSlide.play();
+        } else {
+            discussionSlot.setPrefWidth(to);
+        }
+    }
+
     private void updateTitleMode() {
-        boolean editingTitle = editMode && detailsTab.isSelected();
-        show(taskNameLabel, !editingTitle);
-        show(newTaskNameLabel, editingTitle);
+        show(taskNameLabel, !editMode);
+        show(newTaskNameLabel, editMode);
     }
 
     private void watchDiscussion() {
-        if (contextTask != null && discussionTab.isSelected() && discussionPane.getScene() != null) {
+        if (contextTask != null && discussionPane.getScene() != null) {
             discussion.watch(contextTask.id(), discussionChanged);
             loadDiscussion();
         } else {
@@ -346,11 +387,11 @@ public class TaskDetailsController implements RightSidebar {
         UUID taskId = contextTask.id();
         int request = ++discussionRead;
         runDiscussion(() -> discussion.read(taskId), snapshot -> {
-            if (request == discussionRead && discussionTab.isSelected() && discussionPane.getScene() != null) {
+            if (request == discussionRead && discussionPane.getScene() != null) {
                 showDiscussion(snapshot);
             }
         }, () -> {
-            if (request == discussionRead && discussionTab.isSelected() && discussionPane.getScene() != null) {
+            if (request == discussionRead && discussionPane.getScene() != null) {
                 discussionAvailable = false;
                 updateCommentInput();
                 commentList.getChildren().setAll(new Label("Не удалось загрузить обсуждение"));
@@ -359,6 +400,7 @@ public class TaskDetailsController implements RightSidebar {
     }
 
     private void showDiscussion(TaskDiscussion.Snapshot snapshot) {
+        discussionButton.setText(snapshot.available() ? "Комментарии · " + snapshot.entries().size() : "Комментарии");
         discussionAvailable = snapshot.available();
         updateCommentInput();
         if (snapshot.entries().isEmpty()) {
@@ -367,10 +409,11 @@ public class TaskDetailsController implements RightSidebar {
             commentList.getChildren().setAll(empty);
             return;
         }
-        commentList.getChildren().setAll(snapshot.entries().stream().map(this::commentRow).toList());
+        commentList.getChildren().setAll(snapshot.entries().stream()
+                .map(entry -> commentRow(entry, snapshot.viewerId())).toList());
     }
 
-    private Node commentRow(TaskDiscussion.Entry entry) {
+    private Node commentRow(TaskDiscussion.Entry entry, UUID viewerId) {
         TaskDiscussion.Comment comment = entry.comment();
         Label author = new Label(comment.authorName() == null ? "Вы" : comment.authorName());
         author.getStyleClass().add("comment-author");
@@ -380,12 +423,70 @@ public class TaskDetailsController implements RightSidebar {
             case PUBLISHED -> COMMENT_TIME.format(comment.createdAt());
         });
         status.getStyleClass().add("comment-status");
-        FlowPane heading = new FlowPane(8, 3, author, status);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        author.setWrapText(true);
+        author.setMinWidth(0);
+        status.setWrapText(true);
+        status.setMinWidth(0);
+        HBox heading = new HBox(8, author, spacer, status);
+        heading.setAlignment(Pos.TOP_LEFT);
         Label text = new Label(comment.text());
         text.setWrapText(true);
         text.setMaxWidth(Double.MAX_VALUE);
         text.getStyleClass().add("detail-desc");
-        return new VBox(4, heading, text);
+        VBox row = new VBox(4, heading, text);
+        HBox.setHgrow(row, Priority.ALWAYS);
+        row.getStyleClass().add("comment-card");
+        row.setMinWidth(0);
+        boolean own = viewerId.equals(comment.authorId());
+        if (own) {
+            MenuItem delete = new MenuItem("Удалить комментарий");
+            ContextMenu menu = new ContextMenu(delete);
+            menu.getStyleClass().add("comment-menu");
+            row.setOnContextMenuRequested(event -> {
+                showCommentMenu(menu, row);
+                event.consume();
+            });
+            delete.setOnAction(event -> runDiscussion(() -> {
+                discussion.enqueueDelete(entry.taskId(), comment.id());
+                return null;
+            }, ignored -> loadDiscussion(),
+                    () -> NavigationManager.showToast("Не удалось удалить комментарий", "error")));
+        }
+        HBox aligned = new HBox(row);
+        aligned.setAlignment(own ? Pos.TOP_RIGHT : Pos.TOP_LEFT);
+        aligned.setPadding(own ? new Insets(0, 0, 0, 32) : new Insets(0, 32, 0, 0));
+        return aligned;
+    }
+
+    private void showCommentMenu(ContextMenu menu, Node card) {
+        Bounds bounds = card.localToScreen(card.getLayoutBounds());
+        if (bounds == null) {
+            return;
+        }
+        var scene = card.getScene();
+        var window = scene.getWindow();
+        double left = window.getX() + scene.getX();
+        double top = window.getY() + scene.getY();
+        double right = left + scene.getWidth();
+        double bottom = top + scene.getHeight();
+
+        menu.show(card, bounds.getMaxX(), bounds.getMaxY());
+        double x = bounds.getMaxX() - menu.getWidth();
+        double y = bounds.getMaxY() + 4;
+        if (y + menu.getHeight() > bottom) {
+            y = bounds.getMinY() - menu.getHeight() - 4;
+        }
+        menu.setX(Math.clamp(x, left, Math.max(left, right - menu.getWidth())));
+        menu.setY(Math.clamp(y, top, Math.max(top, bottom - menu.getHeight())));
+    }
+
+    private void handleCommentShortcut(KeyEvent event) {
+        if (SEND_COMMENT.match(event)) {
+            event.consume();
+            sendCommentButton.fire();
+        }
     }
 
     private void sendComment() {
@@ -483,7 +584,6 @@ public class TaskDetailsController implements RightSidebar {
         log.debug("taskName: {}", contextTask.title());
         log.debug("status: {}", contextTask.status());
         log.debug("priority: {}", contextTask.priority().getDisplayName());
-        projectNameLabel.setText(contextTask.projectName());
         taskNameLabel.setText(contextTask.title());
         statusLabel.setText(contextTask.status().getDisplayName());
         PriorityBadge.apply(priorityLabel, contextTask.priority());
